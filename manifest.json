@@ -1,0 +1,138 @@
+{
+  "name": "AI Daily Mixes",
+  "author": "RFLundgren",
+  "version": "0.1.0",
+  "description": "Builds personalised mixes (On Repeat, Forgotten Favourites, Time Capsule and mood mixes) from your play history and AI mood tags, and saves them as playlists that refresh on a schedule, so they show in Navidrome and in any Subsonic app",
+  "website": "https://github.com/RFLundgren/AI_Daily_Mixes_Plugin",
+  "actions": [
+    {
+      "name": "rebuildMixes",
+      "label": "Rebuild Mixes Now",
+      "description": "Rebuilds every enabled mix straight away instead of waiting for the schedule. Runs in the background, one mix at a time - check the server log for progress."
+    }
+  ],
+  "permissions": {
+    "scheduler": {
+      "reason": "Refresh the mixes on a schedule"
+    },
+    "subsonicapi": {
+      "reason": "Read the library (search3, getSongsByUserTag) and create and update the mix playlists (getPlaylists, createPlaylist, updatePlaylist)"
+    },
+    "users": {
+      "reason": "Required alongside subsonicapi - identifies which user owns the mixes and whose plays, stars and ratings they are built from"
+    },
+    "scrobbleRetriever": {
+      "reason": "Read your play history for On Repeat and Time Capsule"
+    },
+    "matcher": {
+      "reason": "Look up track details for tracks found in your play history"
+    },
+    "taskqueue": {
+      "reason": "Build each mix as its own background task, one at a time",
+      "maxTaskDuration": 300
+    }
+  },
+  "config": {
+    "schema": {
+      "type": "object",
+      "properties": {
+        "libraryUser": {
+          "type": "string",
+          "title": "Library User",
+          "description": "Username who owns the mix playlists and whose plays, stars and ratings they are built from. Mixes appear in this user's playlists in every app.",
+          "default": "admin"
+        },
+        "cron": {
+          "type": "string",
+          "title": "Refresh Schedule",
+          "description": "Cron expression for when to rebuild the mixes (default: daily at 05:00, after the AI Auto-Tagging scan)",
+          "default": "0 5 * * *"
+        },
+        "enabledMixes": {
+          "type": "array",
+          "title": "Mixes",
+          "description": "Which mixes to build",
+          "items": {
+            "type": "string",
+            "enum": ["onRepeat", "forgottenFavourites", "timeCapsule", "mood"]
+          },
+          "default": ["onRepeat", "forgottenFavourites", "timeCapsule", "mood"]
+        },
+        "moods": {
+          "type": "string",
+          "title": "Mood Mixes",
+          "description": "Comma-separated moods to build a mix for. Each must match a mood the AI Auto-Tagging plugin uses (its Mood Vocabulary), e.g. chill builds a mix from tracks tagged mood:chill.",
+          "default": "chill, energetic, happy, melancholy, party"
+        },
+        "namePrefix": {
+          "type": "string",
+          "title": "Playlist Name Prefix",
+          "description": "Put in front of every mix name, so the mixes sort together in every app. Changing it creates new playlists; delete the old ones by hand.",
+          "default": "Mix · "
+        },
+        "mixSize": {
+          "type": "integer",
+          "title": "Tracks Per Mix",
+          "default": 50,
+          "minimum": 10,
+          "maximum": 200
+        },
+        "artistSpacing": {
+          "type": "integer",
+          "title": "Artist Spacing",
+          "description": "The same artist won't come back within this many tracks (when the mix has enough artists to allow it)",
+          "default": 8,
+          "minimum": 0,
+          "maximum": 20
+        },
+        "familiarPercent": {
+          "type": "integer",
+          "title": "Familiar Tracks (%)",
+          "description": "In mood mixes, roughly what share are tracks you have played before; the rest are tracks you have never played",
+          "default": 60,
+          "minimum": 0,
+          "maximum": 100
+        },
+        "skipRecentDays": {
+          "type": "integer",
+          "title": "Skip Recently Played (days)",
+          "description": "Mood mixes leave out tracks played in the last this-many days, so they feel fresh",
+          "default": 2,
+          "minimum": 0,
+          "maximum": 30
+        },
+        "publicPlaylists": {
+          "type": "boolean",
+          "title": "Make Mixes Public",
+          "description": "Let other Navidrome users see the mix playlists",
+          "default": false
+        }
+      }
+    },
+    "uiSchema": {
+      "type": "VerticalLayout",
+      "elements": [
+        { "type": "Control", "scope": "#/properties/libraryUser" },
+        { "type": "Control", "scope": "#/properties/cron" },
+        { "type": "Control", "scope": "#/properties/enabledMixes" },
+        { "type": "Control", "scope": "#/properties/moods" },
+        { "type": "Control", "scope": "#/properties/namePrefix" },
+        {
+          "type": "HorizontalLayout",
+          "elements": [
+            { "type": "Control", "scope": "#/properties/mixSize" },
+            { "type": "Control", "scope": "#/properties/artistSpacing" }
+          ]
+        },
+        {
+          "type": "HorizontalLayout",
+          "elements": [
+            { "type": "Control", "scope": "#/properties/familiarPercent" },
+            { "type": "Control", "scope": "#/properties/skipRecentDays" }
+          ]
+        },
+        { "type": "Control", "scope": "#/properties/publicPlaylists" }
+      ]
+    }
+  }
+}
