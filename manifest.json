@@ -1,7 +1,7 @@
 {
   "name": "AI Daily Mixes",
   "author": "RFLundgren",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Builds personalised mixes (Daily Mixes, Discover, On Repeat, Forgotten Favourites, Time Capsule and mood mixes) from your Navidrome and Last.fm listening and AI mood tags, and saves them as playlists that refresh on a schedule, so they show in Navidrome and in any Subsonic app",
   "website": "https://github.com/RFLundgren/AI_Daily_Mixes_Plugin",
   "actions": [

@@ -66,6 +66,7 @@ func TestSeedArtistsRoundRobinDedup(t *testing.T) {
 }
 
 func TestClusterSeedsBySimilarity(t *testing.T) {
+	resetMocks()
 	src := fakeSource{}
 	sim := map[string][]extArtist{}
 	seeds := []string{"R1", "E1", "R2", "E2"}
@@ -77,6 +78,7 @@ func TestClusterSeedsBySimilarity(t *testing.T) {
 }
 
 func TestBuildDailyMixesAndDiscover(t *testing.T) {
+	resetMocks()
 	p := dailyMixParams{Count: 4, Size: 20, Spacing: 2, FamiliarShare: 0.5, Prefix: "Mix · ", BuildDaily: true, BuildDiscover: true}
 	mixes, err := buildDailyMixes(fakeSource{}, fakeMatch, nil, p, testNow)
 	require.NoError(t, err)
@@ -150,4 +152,29 @@ func TestLastfmReportsAPIError(t *testing.T) {
 		`{"error":10,"message":"Invalid API key"}`)}, nil)
 	_, err := lastfm{apiKey: "bad", user: "u"}.TopArtists("1month", 10)
 	require.ErrorContains(t, err, "Invalid API key")
+}
+
+type flakySource struct{ fakeSource }
+
+func (flakySource) SimilarArtists(a string, n int) ([]extArtist, error) {
+	if a == "E1" {
+		return nil, fmt.Errorf("The artist you supplied could not be found (error 6)")
+	}
+	return fakeSource{}.SimilarArtists(a, n)
+}
+
+func (flakySource) TopTracks(a string, n int) ([]extTrack, error) {
+	if a == "R3" {
+		return nil, fmt.Errorf("error 6")
+	}
+	return fakeSource{}.TopTracks(a, n)
+}
+
+func TestOneUnknownArtistDoesNotSinkTheMixes(t *testing.T) {
+	resetMocks()
+	p := dailyMixParams{Count: 4, Size: 20, Spacing: 2, FamiliarShare: 0.5, Prefix: "Mix · ", BuildDaily: true, BuildDiscover: true}
+	mixes, err := buildDailyMixes(flakySource{}, fakeMatch, nil, p, testNow)
+	require.NoError(t, err)
+	require.NotEmpty(t, mixes)
+	require.NotEmpty(t, mixes[0].Songs)
 }

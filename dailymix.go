@@ -121,6 +121,7 @@ func buildDailyMixes(src musicSource, match matchFunc, localTop []string, p dail
 	}
 	lists = append(lists, localTop)
 	seeds := seedArtists(lists...)
+	logf("Daily Mixes: Last.fm top artists %d (1 month) and %d (3 months); %d seed artists in total", len(lists[0]), len(lists[1]), len(seeds))
 	if len(seeds) == 0 {
 		return nil, fmt.Errorf("no listening history found on Last.fm or in Navidrome")
 	}
@@ -129,7 +130,9 @@ func buildDailyMixes(src musicSource, match matchFunc, localTop []string, p dail
 	for _, s := range seeds {
 		sims, err := src.SimilarArtists(s, 30)
 		if err != nil {
-			return nil, err
+			// One unknown artist (Last.fm error 6) must not sink every mix.
+			logf("Last.fm has no similar artists for %q: %v", s, err)
+			continue
 		}
 		similar[artistKey(s)] = sims
 	}
@@ -175,7 +178,8 @@ func buildOneDailyMix(src musicSource, match matchFunc, group []string, similar 
 	for _, a := range group {
 		ts, err := src.TopTracks(a, seedTopTracks)
 		if err != nil {
-			return nil, err
+			logf("Last.fm has no top tracks for %q: %v", a, err)
+			continue
 		}
 		famRefs = append(famRefs, ts...)
 	}
@@ -200,7 +204,8 @@ func buildOneDailyMix(src musicSource, match matchFunc, group []string, similar 
 	for _, k := range firstNStr(simArtists, similarPerSeed*2) {
 		ts, err := src.TopTracks(names[k], similarTopTracks)
 		if err != nil {
-			return nil, err
+			logf("Last.fm has no top tracks for %q: %v", names[k], err)
+			continue
 		}
 		discRefs = append(discRefs, ts...)
 	}
@@ -213,6 +218,8 @@ func buildOneDailyMix(src musicSource, match matchFunc, group []string, similar 
 	if err != nil {
 		return nil, err
 	}
+	logf("Daily Mix around %s: %d tracks by these artists and %d by %d similar artists found in your library",
+		joinNames(group, 3), len(familiar), len(discovery), len(simArtists))
 	familiar = weightedPick(dedupe(familiar), func(s song) float64 { return 1 + math.Log1p(float64(s.PlayCount)) }, r)
 	discovery = weightedPick(dedupe(discovery), func(s song) float64 { return 1 + score[artistKey(s.Artist)] }, r)
 	mix := blend(capPerArtist(familiar, 6), capPerArtist(discovery, 3), p.FamiliarShare, p.Size*2)
@@ -236,7 +243,8 @@ func buildDiscover(src musicSource, match matchFunc, seeds []string, similar map
 	for _, k := range firstNStr(sortedByScore(score), 40) {
 		ts, err := src.TopTracks(names[k], similarTopTracks)
 		if err != nil {
-			return nil, err
+			logf("Last.fm has no top tracks for %q: %v", names[k], err)
+			continue
 		}
 		refs = append(refs, ts...)
 	}
@@ -250,6 +258,7 @@ func buildDiscover(src musicSource, match matchFunc, seeds []string, similar map
 			unplayed = append(unplayed, s)
 		}
 	}
+	logf("Discover: %d tracks by similar artists found in your library, %d never played", len(got), len(unplayed))
 	unplayed = weightedPick(unplayed, func(s song) float64 { return 1 + score[artistKey(s.Artist)] }, r)
 	return firstN(spaceArtists(firstN(capPerArtist(unplayed, discoverPerArtist), p.Size), p.Spacing), p.Size), nil
 }
