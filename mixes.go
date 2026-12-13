@@ -18,6 +18,11 @@ const (
 	kindForgotten   = "forgottenFavourites"
 	kindTimeCapsule = "timeCapsule"
 	kindMood        = "mood"
+	kindLastfm      = "lastfm" // Daily Mixes + Discover, built together
+
+	// Settings values for the two Last.fm mixes; both become one kindLastfm job.
+	enableDaily    = "dailyMixes"
+	enableDiscover = "discover"
 )
 
 // settings are read once per job from the plugin config.
@@ -29,6 +34,11 @@ type settings struct {
 	SkipRecentDays int
 	FamiliarShare  float64
 	Public         bool
+	LastfmUser     string
+	LastfmAPIKey   string
+	DailyMixCount  int
+	BuildDaily     bool
+	BuildDiscover  bool
 }
 
 func (j mixJob) name(prefix string) string {
@@ -59,7 +69,28 @@ func (j mixJob) description() string {
 	return ""
 }
 
-// buildMix computes a mix's tracks. It never writes anything.
+// buildJob computes the playlists for one job. It never writes anything.
+func buildJob(j mixJob, cfg settings, now time.Time) ([]builtMix, error) {
+	if j.Kind == kindLastfm {
+		if cfg.LastfmUser == "" || cfg.LastfmAPIKey == "" {
+			return nil, fmt.Errorf("Daily Mixes and Discover need a Last.fm username and API key in the plugin settings")
+		}
+		local, err := localTopArtists(cfg.User, 90, now.Unix())
+		if err != nil {
+			return nil, err
+		}
+		return buildDailyMixes(lastfm{apiKey: cfg.LastfmAPIKey, user: cfg.LastfmUser}, matchExternal(cfg.User), local,
+			dailyMixParams{Count: cfg.DailyMixCount, Size: cfg.Size, Spacing: cfg.Spacing, FamiliarShare: 0.5,
+				Prefix: cfg.Prefix, BuildDaily: cfg.BuildDaily, BuildDiscover: cfg.BuildDiscover}, now)
+	}
+	songs, err := buildMix(j, cfg, now)
+	if err != nil {
+		return nil, err
+	}
+	return []builtMix{{Name: j.name(cfg.Prefix), Description: j.description(), Songs: songs}}, nil
+}
+
+// buildMix computes a single-playlist mix's tracks.
 func buildMix(j mixJob, cfg settings, now time.Time) ([]song, error) {
 	nowUnix := now.Unix()
 	r := dailyRand(now, j.name(""))

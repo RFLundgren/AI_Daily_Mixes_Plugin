@@ -6,10 +6,12 @@ ordinary Navidrome playlists that refresh on a schedule. Because they are plain 
 up in the Navidrome web UI and in every Subsonic app (Cirque on Android and desktop, and others)
 with no app changes.
 
-## Mixes (v0.1)
+## Mixes
 
 | Playlist | What's in it | Built from |
 |---|---|---|
+| Mix · Daily Mix 1-4 | Each built around a group of similar artists you listen to: about half their tracks, half tracks by similar artists you own | Last.fm top artists (1 and 3 months) + Navidrome plays, Last.fm similar artists |
+| Mix · Discover | Tracks you own but have never played, by artists similar to your favourites. Changes weekly | Last.fm similar artists |
 | Mix · On Repeat | Your most played tracks of the last 30 days | Play history |
 | Mix · Forgotten Favourites | Starred, rated 4+ or played 5+ times, but not played in 6 months | Play counts, stars, ratings |
 | Mix · Time Capsule | What you played most within 3 weeks of today's date in the last 5 years | Play history |
@@ -23,8 +25,10 @@ existing playlist is left as it is.
 Refreshing replaces the songs of the existing playlist instead of making a new one, so its ID, and
 any pin or offline download in your app, stays the same.
 
-Planned next: Daily Mix 1-4 and "Discover from your library", seeded from your Last.fm history and
-widened with Last.fm similar artists, matched to tracks you own.
+Daily Mixes and Discover use Last.fm, so plays from Tidal or any other app that scrobbles to
+Last.fm shape them too. Last.fm results are matched to your library with Navidrome's own matcher
+(MusicBrainz ID, then fuzzy title and artist), so only music you own appears. Last.fm responses are
+cached for up to a week, so daily rebuilds make few calls.
 
 ## Requirements
 
@@ -35,17 +39,40 @@ widened with Last.fm similar artists, matched to tracks you own.
 
 ## Settings
 
-Library user (owner of the mixes), refresh schedule (default 05:00 daily, after the tagging scan),
+Library user (owner of the mixes), Last.fm username and API key (free, from
+https://www.last.fm/api/account/create), number of Daily Mixes, refresh schedule (default 05:00 daily, after the tagging scan),
 which mixes to build, which moods, playlist name prefix, tracks per mix, artist spacing, familiar
 share, skip-recently-played days, and whether the mixes are public. The **Rebuild Mixes Now** action
 rebuilds everything straight away.
 
+## Install
+
+Download `ai-daily-mixes.ndp` from the repo root (it is rebuilt and committed with every change) and
+put it in Navidrome's plugins folder, or upload it on the Plugins page.
+
 ## Build
 
+Needs Go 1.26 and TinyGo 0.45. `go.mod` replaces the PDK with your fork, expected next to this repo:
+
 ```
-tinygo build -no-debug -target wasip1 -buildmode=c-shared -o plugin.wasm .
-zip ai-daily-mixes.ndp manifest.json plugin.wasm
+<parent folder>/
+  AI Daily Mixes Plugin/      (this repo)
+  navidrome-experimental/     (RFLundgren/navidrome_experimental)
 ```
 
-`go.mod` expects the fork checked out next to this repo as `../navidrome-experimental`. Bump the
-version in `manifest.json` for each build: Navidrome only reloads the manifest when it changes.
+If your fork lives elsewhere, change the `replace` line at the bottom of `go.mod`. Then:
+
+```
+go test ./...
+tinygo build -no-debug -target wasip1 -buildmode=c-shared -o plugin.wasm .
+```
+
+and zip `manifest.json` and `plugin.wasm` into `ai-daily-mixes.ndp` (both at the zip root). On
+Windows PowerShell:
+
+```
+Compress-Archive -Force -Path manifest.json, plugin.wasm -DestinationPath ai-daily-mixes.zip
+Move-Item -Force ai-daily-mixes.zip ai-daily-mixes.ndp
+```
+
+Bump `version` in `manifest.json` for each build: Navidrome only reloads the manifest when it changes.

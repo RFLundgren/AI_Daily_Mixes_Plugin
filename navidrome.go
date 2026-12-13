@@ -200,3 +200,66 @@ func savePlaylist(user, name, comment string, trackIDs []string, public bool) er
 	})
 	return err
 }
+
+// matchExternal resolves Last.fm tracks to songs you own, using Navidrome's
+// matcher (MBID, then ISRC, then fuzzy title + artist).
+func matchExternal(user string) matchFunc {
+	return func(refs []extTrack) ([]*song, error) {
+		const batch = 200
+		out := make([]*song, len(refs))
+		for start := 0; start < len(refs); start += batch {
+			end := min(start+batch, len(refs))
+			in := make([]types.SongRef, 0, end-start)
+			for _, t := range refs[start:end] {
+				in = append(in, types.SongRef{Name: t.Name, MBID: t.MBID, Artist: t.Artist,
+					Artists: []types.ArtistRef{{Name: t.Artist}}})
+			}
+			tracks, err := host.MatcherMatchSongs(in, host.MatchOptions{Username: user})
+			if err != nil {
+				return nil, err
+			}
+			for i, t := range tracks {
+				if t == nil || t.ID == "" || t.Missing || !sameArtist(refs[start+i].Artist, t.Artist) {
+					continue
+				}
+				s := song{ID: t.ID, Title: t.Title, Artist: t.Artist, AlbumID: t.AlbumID,
+					PlayCount: t.PlayCount, Starred: t.Starred, Rating: t.Rating}
+				if t.PlayDate != nil {
+					s.Played = *t.PlayDate
+				}
+				out[start+i] = &s
+			}
+		}
+		return out, nil
+	}
+}
+
+// localTopArtists returns the artists you played most in Navidrome over the
+// last `days` days, best first.
+func localTopArtists(user string, days int, now int64) ([]string, error) {
+	plays, err := scrobbleTrackIDs(user, now-int64(days)*day, now)
+	if err != nil {
+		return nil, err
+	}
+	counts := countPlays(plays)
+	top := topByCount(counts, 1, 300)
+	songs, err := songsByID(user, top)
+	if err != nil {
+		return nil, err
+	}
+	byArtist := map[string]float64{}
+	names := map[string]string{}
+	for _, s := range songs {
+		k := artistKey(s.Artist)
+		if k == "" {
+			continue
+		}
+		byArtist[k] += float64(counts[s.ID])
+		names[k] = s.Artist
+	}
+	var out []string
+	for _, k := range sortedByScore(byArtist) {
+		out = append(out, names[k])
+	}
+	return out, nil
+}

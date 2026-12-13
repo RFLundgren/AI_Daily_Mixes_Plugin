@@ -13,6 +13,8 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/navidrome/navidrome/plugins/pdk/go/action"
@@ -37,9 +39,10 @@ const (
 	defaultSkipRecentDays = 2
 	defaultFamiliarPct    = 60
 	defaultMoods          = "chill, energetic, happy, melancholy, party"
+	defaultDailyMixCount  = 4
 )
 
-var defaultEnabled = []string{kindOnRepeat, kindForgotten, kindTimeCapsule, kindMood}
+var defaultEnabled = []string{enableDaily, enableDiscover, kindOnRepeat, kindForgotten, kindTimeCapsule, kindMood}
 
 func init() {
 	p := &plugin{}
@@ -98,7 +101,22 @@ func (p *plugin) OnTaskExecute(req taskworker.TaskExecuteRequest) (string, error
 // jobs lists every mix the settings turn on.
 func jobs() []mixJob {
 	var out []mixJob
+	lastfmQueued := false
 	for _, kind := range configList("enabledMixes", defaultEnabled) {
+		if kind == enableDaily || kind == enableDiscover {
+			if configString("lastfmUser", "") == "" || configString("lastfmApiKey", "") == "" {
+				if !lastfmQueued {
+					pdk.Log(pdk.LogWarn, "AI Daily Mixes: Daily Mixes and Discover are on, but the Last.fm username or API key is not set - skipping them")
+				}
+				lastfmQueued = true
+				continue
+			}
+			if !lastfmQueued {
+				out = append(out, mixJob{Kind: kindLastfm})
+				lastfmQueued = true
+			}
+			continue
+		}
 		if kind == kindMood {
 			for _, m := range parseList(configString("moods", defaultMoods)) {
 				out = append(out, mixJob{Kind: kindMood, Mood: m})
@@ -122,23 +140,25 @@ func enqueueAll() (int, error) {
 }
 
 func runJob(job mixJob, cfg settings, now time.Time) (string, error) {
-	name := job.name(cfg.Prefix)
-	songs, err := buildMix(job, cfg, now)
+	mixes, err := buildJob(job, cfg, now)
 	if err != nil {
-		return "", fmt.Errorf("building %q: %w", name, err)
+		return "", fmt.Errorf("building %s: %w", job.name(""), err)
 	}
-	// Too few tracks (e.g. no play history yet): leave the old playlist as
-	// it is rather than replace it with an empty or near-empty one.
-	if len(songs) < minTracks(cfg.Size) {
-		msg := fmt.Sprintf("AI Daily Mixes: skipped %q, only %d tracks found", name, len(songs))
-		pdk.Log(pdk.LogInfo, msg)
-		return msg, nil
+	var results []string
+	for _, m := range mixes {
+		// Too few tracks (e.g. no play history yet): leave the old playlist
+		// as it is rather than replace it with an empty or near-empty one.
+		if len(m.Songs) < minTracks(cfg.Size) {
+			results = append(results, fmt.Sprintf("skipped %q, only %d tracks found", m.Name, len(m.Songs)))
+			continue
+		}
+		comment := fmt.Sprintf("%s Built by AI Daily Mixes on %s.", m.Description, now.Format("2 Jan 2006"))
+		if err := savePlaylist(cfg.User, m.Name, comment, ids(m.Songs), cfg.Public); err != nil {
+			return "", fmt.Errorf("saving %q: %w", m.Name, err)
+		}
+		results = append(results, fmt.Sprintf("saved %q with %d tracks", m.Name, len(m.Songs)))
 	}
-	comment := fmt.Sprintf("%s Built by AI Daily Mixes on %s.", job.description(), now.Format("2 Jan 2006"))
-	if err := savePlaylist(cfg.User, name, comment, ids(songs), cfg.Public); err != nil {
-		return "", fmt.Errorf("saving %q: %w", name, err)
-	}
-	msg := fmt.Sprintf("AI Daily Mixes: saved %q with %d tracks", name, len(songs))
+	msg := "AI Daily Mixes: " + strings.Join(results, "; ")
 	pdk.Log(pdk.LogInfo, msg)
 	return msg, nil
 }
@@ -148,6 +168,7 @@ func minTracks(size int) int {
 }
 
 func loadSettings() settings {
+	enabled := configList("enabledMixes", defaultEnabled)
 	return settings{
 		User:           configString("libraryUser", defaultUser),
 		Prefix:         configString("namePrefix", defaultPrefix),
@@ -156,6 +177,11 @@ func loadSettings() settings {
 		SkipRecentDays: int(configInt("skipRecentDays", defaultSkipRecentDays)),
 		FamiliarShare:  float64(configInt("familiarPercent", defaultFamiliarPct)) / 100,
 		Public:         configBool("publicPlaylists", false),
+		LastfmUser:     configString("lastfmUser", ""),
+		LastfmAPIKey:   configString("lastfmApiKey", ""),
+		DailyMixCount:  int(configInt("dailyMixCount", defaultDailyMixCount)),
+		BuildDaily:     slices.Contains(enabled, enableDaily),
+		BuildDiscover:  slices.Contains(enabled, enableDiscover),
 	}
 }
 
