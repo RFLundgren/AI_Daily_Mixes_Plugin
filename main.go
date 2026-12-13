@@ -104,13 +104,6 @@ func jobs() []mixJob {
 	lastfmQueued := false
 	for _, kind := range configList("enabledMixes", defaultEnabled) {
 		if kind == enableDaily || kind == enableDiscover {
-			if configString("lastfmUser", "") == "" || configString("lastfmApiKey", "") == "" {
-				if !lastfmQueued {
-					pdk.Log(pdk.LogWarn, "AI Daily Mixes: Daily Mixes and Discover are on, but the Last.fm username or API key is not set - skipping them")
-				}
-				lastfmQueued = true
-				continue
-			}
 			if !lastfmQueued {
 				out = append(out, mixJob{Kind: kindLastfm})
 				lastfmQueued = true
@@ -164,24 +157,26 @@ func runJob(job mixJob, cfg settings, now time.Time) (string, error) {
 }
 
 func minTracks(size int) int {
-	return max(5, size/5)
+	return max(5, size/10)
 }
 
 func loadSettings() settings {
 	enabled := configList("enabledMixes", defaultEnabled)
 	return settings{
-		User:           configString("libraryUser", defaultUser),
-		Prefix:         configString("namePrefix", defaultPrefix),
-		Size:           int(configInt("mixSize", defaultSize)),
-		Spacing:        int(configInt("artistSpacing", defaultSpacing)),
-		SkipRecentDays: int(configInt("skipRecentDays", defaultSkipRecentDays)),
-		FamiliarShare:  float64(configInt("familiarPercent", defaultFamiliarPct)) / 100,
-		Public:         configBool("publicPlaylists", false),
-		LastfmUser:     configString("lastfmUser", ""),
-		LastfmAPIKey:   configString("lastfmApiKey", ""),
-		DailyMixCount:  int(configInt("dailyMixCount", defaultDailyMixCount)),
-		BuildDaily:     slices.Contains(enabled, enableDaily),
-		BuildDiscover:  slices.Contains(enabled, enableDiscover),
+		User:             configString("libraryUser", defaultUser),
+		Prefix:           configString("namePrefix", defaultPrefix),
+		Size:             int(configInt("mixSize", defaultSize)),
+		Spacing:          int(configInt("artistSpacing", defaultSpacing)),
+		SkipRecentDays:   int(configInt("skipRecentDays", defaultSkipRecentDays)),
+		FamiliarShare:    float64(configInt("familiarPercent", defaultFamiliarPct)) / 100,
+		Public:           configBool("publicPlaylists", false),
+		LastfmUser:       configString("lastfmUser", ""),
+		ListenBrainzUser: configString("listenbrainzUser", ""),
+		SimilarSource:    configString("similarSource", "deezer"),
+		LastfmAPIKey:     configString("lastfmApiKey", ""),
+		DailyMixCount:    int(configInt("dailyMixCount", defaultDailyMixCount)),
+		BuildDaily:       slices.Contains(enabled, enableDaily),
+		BuildDiscover:    slices.Contains(enabled, enableDiscover),
 	}
 }
 

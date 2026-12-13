@@ -29,18 +29,20 @@ const (
 
 // settings are read once per job from the plugin config.
 type settings struct {
-	User           string
-	Prefix         string
-	Size           int
-	Spacing        int
-	SkipRecentDays int
-	FamiliarShare  float64
-	Public         bool
-	LastfmUser     string
-	LastfmAPIKey   string
-	DailyMixCount  int
-	BuildDaily     bool
-	BuildDiscover  bool
+	User             string
+	Prefix           string
+	Size             int
+	Spacing          int
+	SkipRecentDays   int
+	FamiliarShare    float64
+	Public           bool
+	LastfmUser       string
+	ListenBrainzUser string
+	SimilarSource    string
+	LastfmAPIKey     string
+	DailyMixCount    int
+	BuildDaily       bool
+	BuildDiscover    bool
 }
 
 func (j mixJob) name(prefix string) string {
@@ -53,6 +55,8 @@ func (j mixJob) name(prefix string) string {
 		return prefix + "Time Capsule"
 	case kindMood:
 		return prefix + titleCase(j.Mood)
+	case kindLastfm:
+		return prefix + "Daily Mixes and Discover"
 	}
 	return prefix + j.Kind
 }
@@ -62,7 +66,7 @@ func (j mixJob) description() string {
 	case kindOnRepeat:
 		return "Your most played tracks of the last 30 days."
 	case kindForgotten:
-		return "Tracks you loved, starred or played a lot, but haven't played in 6 months or more."
+		return "Tracks you loved, starred or played a lot, but haven't played in 3 months or more."
 	case kindTimeCapsule:
 		return "What you played most around this time of year in earlier years."
 	case kindMood:
@@ -74,15 +78,7 @@ func (j mixJob) description() string {
 // buildJob computes the playlists for one job. It never writes anything.
 func buildJob(j mixJob, cfg settings, now time.Time) ([]builtMix, error) {
 	if j.Kind == kindLastfm {
-		if cfg.LastfmUser == "" || cfg.LastfmAPIKey == "" {
-			return nil, fmt.Errorf("Daily Mixes and Discover need a Last.fm username and API key in the plugin settings")
-		}
-		local, err := localTopArtists(cfg.User, 90, now.Unix())
-		if err != nil {
-			logf("Daily Mixes: could not read Navidrome play history, using Last.fm only: %v", err)
-		}
-		logf("Daily Mixes: %d artists from Navidrome plays in the last 90 days", len(local))
-		return buildDailyMixes(lastfm{apiKey: cfg.LastfmAPIKey, user: cfg.LastfmUser}, matchExternal(cfg.User), local,
+		return buildDailyMixes(similaritySource(cfg), matchExternal(cfg.User), gatherSeeds(cfg, now),
 			dailyMixParams{Count: cfg.DailyMixCount, Size: cfg.Size, Spacing: cfg.Spacing, FamiliarShare: 0.5,
 				Prefix: cfg.Prefix, BuildDaily: cfg.BuildDaily, BuildDiscover: cfg.BuildDiscover}, now)
 	}
@@ -93,15 +89,64 @@ func buildJob(j mixJob, cfg settings, now time.Time) ([]builtMix, error) {
 	return []builtMix{{Name: j.name(cfg.Prefix), Description: j.description(), Songs: songs}}, nil
 }
 
+func similaritySource(cfg settings) musicSource {
+	if cfg.SimilarSource == "lastfm" && cfg.LastfmAPIKey != "" {
+		return lastfm{apiKey: cfg.LastfmAPIKey, user: cfg.LastfmUser}
+	}
+	return deezer{}
+}
+
+// gatherSeeds collects ranked artist lists from every history source that is
+// set up. A source that fails is logged and left out, never fatal.
+func gatherSeeds(cfg settings, now time.Time) [][]string {
+	var lists [][]string
+	add := func(what string, names []string, err error) {
+		if err != nil {
+			logf("Daily Mixes: skipping %s: %v", what, err)
+			return
+		}
+		logf("Daily Mixes: %d artists from %s", len(names), what)
+		lists = append(lists, names)
+	}
+	remote := func(what string, src seedSource, period string) {
+		as, err := src.TopArtists(period, maxSeeds)
+		add(what, extNames(as), err)
+	}
+	if cfg.ListenBrainzUser != "" {
+		lb := listenbrainz{user: cfg.ListenBrainzUser}
+		remote("ListenBrainz (last month)", lb, "1month")
+		remote("ListenBrainz (last 3 months)", lb, "3month")
+	}
+	if cfg.LastfmUser != "" && cfg.LastfmAPIKey != "" {
+		lf := lastfm{apiKey: cfg.LastfmAPIKey, user: cfg.LastfmUser}
+		remote("Last.fm (last month)", lf, "1month")
+		remote("Last.fm (last 3 months)", lf, "3month")
+	}
+	recent, err := localTopArtists(cfg.User, 90, now.Unix())
+	add("Navidrome plays (last 90 days)", recent, err)
+	frequent, err := frequentAlbumArtists(cfg.User)
+	add("Navidrome's most played albums", frequent, err)
+	return lists
+}
+
 // buildMix computes a single-playlist mix's tracks.
 func buildMix(j mixJob, cfg settings, now time.Time) ([]song, error) {
 	nowUnix := now.Unix()
 	r := dailyRand(now, j.name(""))
 	switch j.Kind {
 	case kindOnRepeat:
-		plays, err := scrobbleTrackIDs(cfg.User, nowUnix-30*day, nowUnix)
-		if err != nil {
-			return nil, err
+		// Widen the window when recent history is thin.
+		var plays []string
+		window := 0
+		for _, days := range []int{30, 90, 365} {
+			p, err := scrobbleTrackIDs(cfg.User, nowUnix-int64(days)*day, nowUnix)
+			if err != nil {
+				return nil, err
+			}
+			plays, window = p, days
+			if len(countPlays(plays)) >= cfg.Size {
+				break
+			}
 		}
 		counts := countPlays(plays)
 		top := topByCount(counts, 2, cfg.Size*2)
@@ -112,7 +157,7 @@ func buildMix(j mixJob, cfg settings, now time.Time) ([]song, error) {
 		if err != nil {
 			return nil, err
 		}
-		logf("On Repeat: %d plays of %d tracks in the last 30 days, %d tracks found in the library", len(plays), len(counts), len(songs))
+		logf("On Repeat: %d plays of %d tracks in the last %d days, %d tracks found in the library", len(plays), len(counts), window, len(songs))
 		return firstN(spaceArtists(capPerArtist(songs, 5), 3), cfg.Size), nil
 
 	case kindForgotten:
@@ -122,11 +167,11 @@ func buildMix(j mixJob, cfg settings, now time.Time) ([]song, error) {
 		}
 		var cands []song
 		for _, s := range all {
-			if isForgottenFavourite(s, nowUnix, 5, 180) {
+			if isForgottenFavourite(s, nowUnix, 3, 90) {
 				cands = append(cands, s)
 			}
 		}
-		logf("Forgotten Favourites: %d tracks in the library, %d liked but not played for 180+ days", len(all), len(cands))
+		logf("Forgotten Favourites: %d tracks in the library, %d liked but not played for 90+ days", len(all), len(cands))
 		scores := make(map[string]float64, len(cands))
 		for _, s := range cands {
 			scores[s.ID] = favouriteScore(s, r)
