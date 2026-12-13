@@ -110,20 +110,11 @@ func clusterSeeds(seeds []string, similar map[string][]extArtist, count int) [][
 }
 
 // buildDailyMixes builds Daily Mix 1..N and Discover.
-func buildDailyMixes(src musicSource, match matchFunc, localTop []string, p dailyMixParams, now time.Time) ([]builtMix, error) {
-	var lists [][]string
-	for _, period := range []string{"1month", "3month"} {
-		as, err := src.TopArtists(period, maxSeeds)
-		if err != nil {
-			return nil, err
-		}
-		lists = append(lists, extNames(as))
-	}
-	lists = append(lists, localTop)
-	seeds := seedArtists(lists...)
-	logf("Daily Mixes: Last.fm top artists %d (1 month) and %d (3 months); %d seed artists in total", len(lists[0]), len(lists[1]), len(seeds))
+func buildDailyMixes(src musicSource, match matchFunc, seedLists [][]string, p dailyMixParams, now time.Time) ([]builtMix, error) {
+	seeds := seedArtists(seedLists...)
+	logf("Daily Mixes: %d seed artists", len(seeds))
 	if len(seeds) == 0 {
-		return nil, fmt.Errorf("no listening history found on Last.fm or in Navidrome")
+		return nil, fmt.Errorf("no listening history found to seed Daily Mixes")
 	}
 
 	similar := map[string][]extArtist{}
