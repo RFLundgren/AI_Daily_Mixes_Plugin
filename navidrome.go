@@ -56,7 +56,13 @@ type subsonicEnvelope struct {
 		Playlists struct {
 			Playlist []playlistInfo `json:"playlist"`
 		} `json:"playlists"`
-		Playlist playlistInfo `json:"playlist"`
+		Playlist   playlistInfo `json:"playlist"`
+		AlbumList2 struct {
+			Album []struct {
+				Artist    string `json:"artist"`
+				PlayCount int64  `json:"playCount"`
+			} `json:"album"`
+		} `json:"albumList2"`
 	} `json:"subsonic-response"`
 }
 
@@ -211,7 +217,7 @@ func matchExternal(user string) matchFunc {
 			end := min(start+batch, len(refs))
 			in := make([]types.SongRef, 0, end-start)
 			for _, t := range refs[start:end] {
-				in = append(in, types.SongRef{Name: t.Name, MBID: t.MBID, Artist: t.Artist,
+				in = append(in, types.SongRef{Name: t.Name, MBID: t.MBID, ISRC: t.ISRC, Artist: t.Artist,
 					Artists: []types.ArtistRef{{Name: t.Artist}}})
 			}
 			tracks, err := host.MatcherMatchSongs(in, host.MatchOptions{Username: user})
@@ -259,6 +265,31 @@ func localTopArtists(user string, days int, now int64) ([]string, error) {
 	}
 	var out []string
 	for _, k := range sortedByScore(byArtist) {
+		out = append(out, names[k])
+	}
+	return out, nil
+}
+
+// frequentAlbumArtists returns the artists of your most played albums of all
+// time (Navidrome's play counts, which go back further than its scrobble
+// history), best first.
+func frequentAlbumArtists(user string) ([]string, error) {
+	env, err := subsonic("getAlbumList2", url.Values{"u": {user}, "type": {"frequent"}, "size": {"200"}})
+	if err != nil {
+		return nil, err
+	}
+	score := map[string]float64{}
+	names := map[string]string{}
+	for _, a := range env.SubsonicResponse.AlbumList2.Album {
+		k := artistKey(a.Artist)
+		if k == "" || strings.EqualFold(a.Artist, "Various Artists") {
+			continue
+		}
+		score[k] += float64(a.PlayCount)
+		names[k] = a.Artist
+	}
+	var out []string
+	for _, k := range sortedByScore(score) {
 		out = append(out, names[k])
 	}
 	return out, nil

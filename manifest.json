@@ -1,8 +1,8 @@
 {
   "name": "AI Daily Mixes",
   "author": "RFLundgren",
-  "version": "0.2.1",
-  "description": "Builds personalised mixes (Daily Mixes, Discover, On Repeat, Forgotten Favourites, Time Capsule and mood mixes) from your Navidrome and Last.fm listening and AI mood tags, and saves them as playlists that refresh on a schedule, so they show in Navidrome and in any Subsonic app",
+  "version": "0.3.0",
+  "description": "Builds personalised mixes (Daily Mixes, Discover, On Repeat, Forgotten Favourites, Time Capsule and mood mixes) from your listening history, similar artists from Deezer and AI mood tags, and saves them as playlists that refresh on a schedule, so they show in Navidrome and in any Subsonic app",
   "website": "https://github.com/RFLundgren/AI_Daily_Mixes_Plugin",
   "actions": [
     {
@@ -25,7 +25,7 @@
       "reason": "Read your play history for On Repeat and Time Capsule"
     },
     "matcher": {
-      "reason": "Look up track details from your play history, and find which Last.fm tracks you own"
+      "reason": "Look up track details from your play history, and find which recommended tracks you own"
     },
     "library": {
       "reason": "Required alongside matcher - Navidrome only lets the matcher see libraries this plugin is granted"
@@ -35,13 +35,15 @@
       "maxTaskDuration": 300
     },
     "http": {
-      "reason": "Call the Last.fm API for your top artists, similar artists and artists' top tracks",
+      "reason": "Similar artists and top tracks from Deezer (free, no key); optionally your top artists from ListenBrainz and Last.fm",
       "requiredHosts": [
+        "api.deezer.com",
+        "api.listenbrainz.org",
         "ws.audioscrobbler.com"
       ]
     },
     "kvstore": {
-      "reason": "Cache Last.fm responses so daily rebuilds make few calls"
+      "reason": "Cache Deezer, ListenBrainz and Last.fm responses so daily rebuilds make few calls"
     }
   },
   "config": {
@@ -63,7 +65,7 @@
         "enabledMixes": {
           "type": "array",
           "title": "Mixes",
-          "description": "Which mixes to build. Daily Mixes and Discover need the Last.fm settings below.",
+          "description": "Which mixes to build. Daily Mixes and Discover are seeded from your Navidrome plays, plus ListenBrainz and Last.fm if set below.",
           "items": {
             "type": "string",
             "enum": [
@@ -90,15 +92,30 @@
           "description": "Comma-separated moods to build a mix for. Each must match a mood the AI Auto-Tagging plugin uses (its Mood Vocabulary), e.g. chill builds a mix from tracks tagged mood:chill.",
           "default": "chill, energetic, happy, melancholy, party"
         },
+        "listenbrainzUser": {
+          "type": "string",
+          "title": "ListenBrainz Username (optional)",
+          "description": "Your ListenBrainz username. Its top artists seed the Daily Mixes and Discover, so listening outside Navidrome counts. Free; you can import your Last.fm history into ListenBrainz under Settings > Import on listenbrainz.org."
+        },
+        "similarSource": {
+          "type": "string",
+          "title": "Similar Artists From",
+          "description": "Where similar artists and their top tracks come from. Deezer is free and needs no key. Last.fm needs an API key whose account has Last.fm Pro (Last.fm has required Pro for reads since December 2026).",
+          "enum": [
+            "deezer",
+            "lastfm"
+          ],
+          "default": "deezer"
+        },
         "lastfmUser": {
           "type": "string",
-          "title": "Last.fm Username",
-          "description": "Your Last.fm username. Your Last.fm top artists (which include plays from Tidal or any other app that scrobbles to Last.fm) seed the Daily Mixes and Discover."
+          "title": "Last.fm Username (optional, needs Pro)",
+          "description": "Your Last.fm username. Only used if the API key below belongs to a Last.fm Pro account; otherwise leave empty."
         },
         "lastfmApiKey": {
           "type": "string",
-          "title": "Last.fm API Key",
-          "description": "A free Last.fm API key, from https://www.last.fm/api/account/create"
+          "title": "Last.fm API Key (optional, needs Pro)",
+          "description": "Last.fm now refuses reads (error 33) unless the key's account has Last.fm Pro. Leave empty to use ListenBrainz and Deezer only."
         },
         "dailyMixCount": {
           "type": "integer",
@@ -171,6 +188,14 @@
         {
           "type": "Control",
           "scope": "#/properties/moods"
+        },
+        {
+          "type": "Control",
+          "scope": "#/properties/listenbrainzUser"
+        },
+        {
+          "type": "Control",
+          "scope": "#/properties/similarSource"
         },
         {
           "type": "Control",

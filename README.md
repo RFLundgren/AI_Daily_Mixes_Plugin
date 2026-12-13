@@ -10,10 +10,10 @@ with no app changes.
 
 | Playlist | What's in it | Built from |
 |---|---|---|
-| Mix · Daily Mix 1-4 | Each built around a group of similar artists you listen to: about half their tracks, half tracks by similar artists you own | Last.fm top artists (1 and 3 months) + Navidrome plays, Last.fm similar artists |
-| Mix · Discover | Tracks you own but have never played, by artists similar to your favourites. Changes weekly | Last.fm similar artists |
-| Mix · On Repeat | Your most played tracks of the last 30 days | Play history |
-| Mix · Forgotten Favourites | Starred, rated 4+ or played 5+ times, but not played in 6 months | Play counts, stars, ratings |
+| Mix · Daily Mix 1-4 | Each built around a group of similar artists you listen to: about half their tracks, half tracks by similar artists you own | Your top artists (Navidrome plays and most played albums, plus ListenBrainz or Last.fm if set), similar artists from Deezer |
+| Mix · Discover | Tracks you own but have never played, by artists similar to your favourites. Changes weekly | Similar artists from Deezer |
+| Mix · On Repeat | Your most played tracks of the last 30 days (widens to 90 or 365 days when history is thin) | Play history |
+| Mix · Forgotten Favourites | Starred, rated 4+ or played 3+ times, but not played in 3 months | Play counts, stars, ratings |
 | Mix · Time Capsule | What you played most within 3 weeks of today's date in the last 5 years | Play history |
 | Mix · Chill, Mix · Energetic, ... | One mix per mood: about 60% tracks you play (weighted to artists you play most) and 40% you've never played, skipping anything played in the last 2 days | `mood:` AI tags |
 
@@ -25,10 +25,14 @@ existing playlist is left as it is.
 Refreshing replaces the songs of the existing playlist instead of making a new one, so its ID, and
 any pin or offline download in your app, stays the same.
 
-Daily Mixes and Discover use Last.fm, so plays from Tidal or any other app that scrobbles to
-Last.fm shape them too. Last.fm results are matched to your library with Navidrome's own matcher
-(MusicBrainz ID, then fuzzy title and artist), so only music you own appears. Last.fm responses are
-cached for up to a week, so daily rebuilds make few calls.
+Similar artists and their top tracks come from Deezer's public API, which is free and needs no
+key. Results are matched to your library with Navidrome's own matcher (ISRC, then fuzzy title and
+artist), so only music you own appears. Responses are cached for up to a week, so daily rebuilds make
+few calls.
+
+To let listening outside Navidrome (for example Tidal) shape the Daily Mixes, set a ListenBrainz
+username: ListenBrainz is free and can import your Last.fm history. Last.fm itself is still supported,
+but since December 2026 Last.fm refuses API reads (error 33) unless the key's account has Last.fm Pro.
 
 ## Requirements
 
@@ -39,8 +43,8 @@ cached for up to a week, so daily rebuilds make few calls.
 
 ## Settings
 
-Library user (owner of the mixes), Last.fm username and API key (free, from
-https://www.last.fm/api/account/create), number of Daily Mixes, refresh schedule (default 05:00 daily, after the tagging scan),
+Library user (owner of the mixes), ListenBrainz username (optional), similar-artist source
+(Deezer or Last.fm), Last.fm username and API key (optional, need Last.fm Pro), number of Daily Mixes, refresh schedule (default 05:00 daily, after the tagging scan),
 which mixes to build, which moods, playlist name prefix, tracks per mix, artist spacing, familiar
 share, skip-recently-played days, and whether the mixes are public. The **Rebuild Mixes Now** action
 rebuilds everything straight away.

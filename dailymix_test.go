@@ -60,12 +60,19 @@ func fakeMatch(refs []extTrack) ([]*song, error) {
 	return out, nil
 }
 
+func fakeSeeds() [][]string {
+	a, _ := fakeSource{}.TopArtists("1month", 10)
+	b, _ := fakeSource{}.TopArtists("3month", 10)
+	return [][]string{extNames(a), extNames(b)}
+}
+
 func TestSeedArtistsRoundRobinDedup(t *testing.T) {
 	got := seedArtists([]string{"A", "B", "C"}, []string{"b", "D"}, []string{"E"})
 	require.Equal(t, []string{"A", "b", "E", "D", "C"}, got)
 }
 
 func TestClusterSeedsBySimilarity(t *testing.T) {
+	resetMocks()
 	src := fakeSource{}
 	sim := map[string][]extArtist{}
 	seeds := []string{"R1", "E1", "R2", "E2"}
@@ -77,8 +84,9 @@ func TestClusterSeedsBySimilarity(t *testing.T) {
 }
 
 func TestBuildDailyMixesAndDiscover(t *testing.T) {
+	resetMocks()
 	p := dailyMixParams{Count: 4, Size: 20, Spacing: 2, FamiliarShare: 0.5, Prefix: "Mix · ", BuildDaily: true, BuildDiscover: true}
-	mixes, err := buildDailyMixes(fakeSource{}, fakeMatch, nil, p, testNow)
+	mixes, err := buildDailyMixes(fakeSource{}, fakeMatch, fakeSeeds(), p, testNow)
 	require.NoError(t, err)
 	require.Len(t, mixes, 3)
 	require.Equal(t, "Mix · Daily Mix 1", mixes[0].Name)
@@ -104,7 +112,7 @@ func TestBuildDailyMixesAndDiscover(t *testing.T) {
 		require.NotContains(t, []string{"R1", "R2", "E1", "E2"}, s.Artist)
 	}
 
-	again, _ := buildDailyMixes(fakeSource{}, fakeMatch, nil, p, testNow)
+	again, _ := buildDailyMixes(fakeSource{}, fakeMatch, fakeSeeds(), p, testNow)
 	require.Equal(t, ids(mixes[0].Songs), ids(again[0].Songs), "stable within a day")
 }
 
@@ -150,4 +158,80 @@ func TestLastfmReportsAPIError(t *testing.T) {
 		`{"error":10,"message":"Invalid API key"}`)}, nil)
 	_, err := lastfm{apiKey: "bad", user: "u"}.TopArtists("1month", 10)
 	require.ErrorContains(t, err, "Invalid API key")
+}
+
+type flakySource struct{ fakeSource }
+
+func (flakySource) SimilarArtists(a string, n int) ([]extArtist, error) {
+	if a == "E1" {
+		return nil, fmt.Errorf("The artist you supplied could not be found (error 6)")
+	}
+	return fakeSource{}.SimilarArtists(a, n)
+}
+
+func (flakySource) TopTracks(a string, n int) ([]extTrack, error) {
+	if a == "R3" {
+		return nil, fmt.Errorf("error 6")
+	}
+	return fakeSource{}.TopTracks(a, n)
+}
+
+func TestOneUnknownArtistDoesNotSinkTheMixes(t *testing.T) {
+	resetMocks()
+	p := dailyMixParams{Count: 4, Size: 20, Spacing: 2, FamiliarShare: 0.5, Prefix: "Mix · ", BuildDaily: true, BuildDiscover: true}
+	mixes, err := buildDailyMixes(flakySource{}, fakeMatch, fakeSeeds(), p, testNow)
+	require.NoError(t, err)
+	require.NotEmpty(t, mixes)
+	require.NotEmpty(t, mixes[0].Songs)
+}
+
+func TestDeezerRelatedAndTop(t *testing.T) {
+	resetMocks()
+	host.KVStoreMock.ExpectedCalls, host.KVStoreMock.Calls = nil, nil
+	host.HTTPMock.ExpectedCalls, host.HTTPMock.Calls = nil, nil
+	host.KVStoreMock.On("Get", mock.Anything).Return([]byte(nil), false, nil)
+	host.KVStoreMock.On("SetWithTTL", mock.Anything, mock.Anything, mock.Anything).Return(nil)
+	path := func(p string) func(host.HTTPRequest) bool {
+		return func(r host.HTTPRequest) bool { return strings.HasPrefix(r.URL, "https://api.deezer.com"+p) }
+	}
+	host.HTTPMock.On("Send", mock.MatchedBy(path("/search/artist"))).Return(&host.HTTPResponse{StatusCode: 200, Body: []byte(
+		`{"data":[{"id":1,"name":"Air Supply"},{"id":2,"name":"Air"}]}`)}, nil)
+	host.HTTPMock.On("Send", mock.MatchedBy(path("/artist/2/related"))).Return(&host.HTTPResponse{StatusCode: 200, Body: []byte(
+		`{"data":[{"name":"Zero 7"},{"name":"Röyksopp"}]}`)}, nil)
+	host.HTTPMock.On("Send", mock.MatchedBy(path("/artist/2/top"))).Return(&host.HTTPResponse{StatusCode: 200, Body: []byte(
+		`{"data":[{"title":"La Femme d'Argent","isrc":"FRZ119800010","artist":{"name":"Air"}}]}`)}, nil)
+
+	sims, err := deezer{}.SimilarArtists("air", 20)
+	require.NoError(t, err)
+	require.Equal(t, "Zero 7", sims[0].Name, "exact name match picks Air, not Air Supply")
+	require.Greater(t, sims[0].Match, sims[1].Match)
+	top, err := deezer{}.TopTracks("air", 10)
+	require.NoError(t, err)
+	require.Equal(t, []extTrack{{Name: "La Femme d'Argent", ISRC: "FRZ119800010", Artist: "Air"}}, top)
+}
+
+func TestDeezerErrorInBody(t *testing.T) {
+	resetMocks()
+	host.KVStoreMock.ExpectedCalls, host.KVStoreMock.Calls = nil, nil
+	host.HTTPMock.ExpectedCalls, host.HTTPMock.Calls = nil, nil
+	host.KVStoreMock.On("Get", mock.Anything).Return([]byte(nil), false, nil)
+	host.HTTPMock.On("Send", mock.Anything).Return(&host.HTTPResponse{StatusCode: 200, Body: []byte(
+		`{"error":{"type":"DataException","message":"no data","code":800}}`)}, nil)
+	_, err := deezer{}.TopTracks("nobody", 10)
+	require.ErrorContains(t, err, "no data")
+}
+
+func TestListenBrainzTopArtists(t *testing.T) {
+	resetMocks()
+	host.KVStoreMock.ExpectedCalls, host.KVStoreMock.Calls = nil, nil
+	host.HTTPMock.ExpectedCalls, host.HTTPMock.Calls = nil, nil
+	host.KVStoreMock.On("Get", mock.Anything).Return([]byte(nil), false, nil)
+	host.KVStoreMock.On("SetWithTTL", mock.Anything, mock.Anything, mock.Anything).Return(nil)
+	host.HTTPMock.On("Send", mock.MatchedBy(func(r host.HTTPRequest) bool {
+		return r.URL == "https://api.listenbrainz.org/1/stats/user/rich/artists?range=quarter&count=24"
+	})).Return(&host.HTTPResponse{StatusCode: 200, Body: []byte(
+		`{"payload":{"artists":[{"artist_name":"Massive Attack","artist_mbids":["10adbe5e"]}]}}`)}, nil)
+	got, err := listenbrainz{user: "rich"}.TopArtists("3month", maxSeeds)
+	require.NoError(t, err)
+	require.Equal(t, "Massive Attack", got[0].Name)
 }
