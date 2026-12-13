@@ -11,9 +11,6 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-
-	"github.com/navidrome/navidrome/plugins/pdk/go/host"
-	"github.com/navidrome/navidrome/plugins/pdk/go/pdk"
 )
 
 const (
@@ -32,15 +29,21 @@ type extArtist struct {
 type extTrack struct {
 	Name   string
 	MBID   string
+	ISRC   string
 	Artist string
 }
 
-// musicSource is what the Daily Mix builder needs from an outside service,
-// as an interface so tests can supply canned data.
+// musicSource is what the Daily Mix builder needs from a similarity service
+// (Deezer or Last.fm), as an interface so tests can supply canned data.
 type musicSource interface {
-	TopArtists(period string, limit int) ([]extArtist, error)
 	SimilarArtists(artist string, limit int) ([]extArtist, error)
 	TopTracks(artist string, limit int) ([]extTrack, error)
+}
+
+// seedSource lists a user's most played artists over a period ("1month"
+// or "3month"), from an outside scrobbling service.
+type seedSource interface {
+	TopArtists(period string, limit int) ([]extArtist, error)
 }
 
 type lastfm struct {
@@ -54,36 +57,19 @@ func (l lastfm) call(method string, params url.Values, ttl int64, out any) error
 	params.Set("format", "json")
 	cacheKey := lastfmCachePrefix + method + ":" + strings.ToLower(params.Get("artist")+"|"+params.Get("user")+"|"+params.Get("period")+"|"+params.Get("limit"))
 
-	if raw, ok, err := host.KVStoreGet(cacheKey); err == nil && ok {
-		if json.Unmarshal(raw, out) == nil {
-			return nil
+	return cachedGetJSON("last.fm "+method, cacheKey, lastfmAPI+"?"+params.Encode(), ttl, out, func(body []byte) error {
+		var apiErr struct {
+			Error   int    `json:"error"`
+			Message string `json:"message"`
 		}
-	}
-
-	resp, err := host.HTTPSend(host.HTTPRequest{
-		Method: "GET", URL: lastfmAPI + "?" + params.Encode(), TimeoutMs: 20_000,
-		Headers: map[string]string{"User-Agent": "AI-Daily-Mixes-Navidrome-Plugin"},
+		if json.Unmarshal(body, &apiErr) == nil && apiErr.Error != 0 {
+			if apiErr.Error == 29 { // rate limit
+				return errRetry{fmt.Errorf("%s (error %d)", apiErr.Message, apiErr.Error)}
+			}
+			return fmt.Errorf("%s (error %d)", apiErr.Message, apiErr.Error)
+		}
+		return nil
 	})
-	if err != nil {
-		return fmt.Errorf("last.fm %s: %w", method, err)
-	}
-	var apiErr struct {
-		Error   int    `json:"error"`
-		Message string `json:"message"`
-	}
-	if json.Unmarshal(resp.Body, &apiErr) == nil && apiErr.Error != 0 {
-		return fmt.Errorf("last.fm %s: %s (error %d)", method, apiErr.Message, apiErr.Error)
-	}
-	if resp.StatusCode != 200 {
-		return fmt.Errorf("last.fm %s: HTTP %d", method, resp.StatusCode)
-	}
-	if err := json.Unmarshal(resp.Body, out); err != nil {
-		return fmt.Errorf("last.fm %s: parsing response: %w", method, err)
-	}
-	if err := host.KVStoreSetWithTTL(cacheKey, resp.Body, ttl); err != nil {
-		pdk.Log(pdk.LogDebug, fmt.Sprintf("AI Daily Mixes: caching %s: %v", cacheKey, err))
-	}
-	return nil
 }
 
 type lfmArtist struct {
