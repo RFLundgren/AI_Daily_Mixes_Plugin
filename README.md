@@ -45,12 +45,34 @@ which mixes to build, which moods, playlist name prefix, tracks per mix, artist 
 share, skip-recently-played days, and whether the mixes are public. The **Rebuild Mixes Now** action
 rebuilds everything straight away.
 
+## Install
+
+Download `ai-daily-mixes.ndp` from the repo root (it is rebuilt and committed with every change) and
+put it in Navidrome's plugins folder, or upload it on the Plugins page.
+
 ## Build
 
+Needs Go 1.26 and TinyGo 0.45. `go.mod` replaces the PDK with your fork, expected next to this repo:
+
 ```
-tinygo build -no-debug -target wasip1 -buildmode=c-shared -o plugin.wasm .
-zip ai-daily-mixes.ndp manifest.json plugin.wasm
+<parent folder>/
+  AI Daily Mixes Plugin/      (this repo)
+  navidrome-experimental/     (RFLundgren/navidrome_experimental)
 ```
 
-`go.mod` expects the fork checked out next to this repo as `../navidrome-experimental`. Bump the
-version in `manifest.json` for each build: Navidrome only reloads the manifest when it changes.
+If your fork lives elsewhere, change the `replace` line at the bottom of `go.mod`. Then:
+
+```
+go test ./...
+tinygo build -no-debug -target wasip1 -buildmode=c-shared -o plugin.wasm .
+```
+
+and zip `manifest.json` and `plugin.wasm` into `ai-daily-mixes.ndp` (both at the zip root). On
+Windows PowerShell:
+
+```
+Compress-Archive -Force -Path manifest.json, plugin.wasm -DestinationPath ai-daily-mixes.zip
+Move-Item -Force ai-daily-mixes.zip ai-daily-mixes.ndp
+```
+
+Bump `version` in `manifest.json` for each build: Navidrome only reloads the manifest when it changes.
