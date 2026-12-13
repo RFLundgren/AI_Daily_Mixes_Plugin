@@ -1,8 +1,8 @@
 {
   "name": "AI Daily Mixes",
   "author": "RFLundgren",
-  "version": "0.1.0",
-  "description": "Builds personalised mixes (On Repeat, Forgotten Favourites, Time Capsule and mood mixes) from your play history and AI mood tags, and saves them as playlists that refresh on a schedule, so they show in Navidrome and in any Subsonic app",
+  "version": "0.2.0",
+  "description": "Builds personalised mixes (Daily Mixes, Discover, On Repeat, Forgotten Favourites, Time Capsule and mood mixes) from your Navidrome and Last.fm listening and AI mood tags, and saves them as playlists that refresh on a schedule, so they show in Navidrome and in any Subsonic app",
   "website": "https://github.com/RFLundgren/AI_Daily_Mixes_Plugin",
   "actions": [
     {
@@ -25,11 +25,20 @@
       "reason": "Read your play history for On Repeat and Time Capsule"
     },
     "matcher": {
-      "reason": "Look up track details for tracks found in your play history"
+      "reason": "Look up track details from your play history, and find which Last.fm tracks you own"
     },
     "taskqueue": {
       "reason": "Build each mix as its own background task, one at a time",
       "maxTaskDuration": 300
+    },
+    "http": {
+      "reason": "Call the Last.fm API for your top artists, similar artists and artists' top tracks",
+      "requiredHosts": [
+        "ws.audioscrobbler.com"
+      ]
+    },
+    "kvstore": {
+      "reason": "Cache Last.fm responses so daily rebuilds make few calls"
     }
   },
   "config": {
@@ -51,18 +60,50 @@
         "enabledMixes": {
           "type": "array",
           "title": "Mixes",
-          "description": "Which mixes to build",
+          "description": "Which mixes to build. Daily Mixes and Discover need the Last.fm settings below.",
           "items": {
             "type": "string",
-            "enum": ["onRepeat", "forgottenFavourites", "timeCapsule", "mood"]
+            "enum": [
+              "dailyMixes",
+              "discover",
+              "onRepeat",
+              "forgottenFavourites",
+              "timeCapsule",
+              "mood"
+            ]
           },
-          "default": ["onRepeat", "forgottenFavourites", "timeCapsule", "mood"]
+          "default": [
+            "dailyMixes",
+            "discover",
+            "onRepeat",
+            "forgottenFavourites",
+            "timeCapsule",
+            "mood"
+          ]
         },
         "moods": {
           "type": "string",
           "title": "Mood Mixes",
           "description": "Comma-separated moods to build a mix for. Each must match a mood the AI Auto-Tagging plugin uses (its Mood Vocabulary), e.g. chill builds a mix from tracks tagged mood:chill.",
           "default": "chill, energetic, happy, melancholy, party"
+        },
+        "lastfmUser": {
+          "type": "string",
+          "title": "Last.fm Username",
+          "description": "Your Last.fm username. Your Last.fm top artists (which include plays from Tidal or any other app that scrobbles to Last.fm) seed the Daily Mixes and Discover."
+        },
+        "lastfmApiKey": {
+          "type": "string",
+          "title": "Last.fm API Key",
+          "description": "A free Last.fm API key, from https://www.last.fm/api/account/create"
+        },
+        "dailyMixCount": {
+          "type": "integer",
+          "title": "Number of Daily Mixes",
+          "description": "Each Daily Mix is built around a group of similar artists you listen to",
+          "default": 4,
+          "minimum": 1,
+          "maximum": 8
         },
         "namePrefix": {
           "type": "string",
@@ -112,26 +153,71 @@
     "uiSchema": {
       "type": "VerticalLayout",
       "elements": [
-        { "type": "Control", "scope": "#/properties/libraryUser" },
-        { "type": "Control", "scope": "#/properties/cron" },
-        { "type": "Control", "scope": "#/properties/enabledMixes" },
-        { "type": "Control", "scope": "#/properties/moods" },
-        { "type": "Control", "scope": "#/properties/namePrefix" },
+        {
+          "type": "Control",
+          "scope": "#/properties/libraryUser"
+        },
+        {
+          "type": "Control",
+          "scope": "#/properties/cron"
+        },
+        {
+          "type": "Control",
+          "scope": "#/properties/enabledMixes"
+        },
+        {
+          "type": "Control",
+          "scope": "#/properties/moods"
+        },
+        {
+          "type": "Control",
+          "scope": "#/properties/lastfmUser"
+        },
+        {
+          "type": "Control",
+          "scope": "#/properties/lastfmApiKey",
+          "options": {
+            "format": "password"
+          }
+        },
+        {
+          "type": "Control",
+          "scope": "#/properties/dailyMixCount"
+        },
+        {
+          "type": "Control",
+          "scope": "#/properties/namePrefix"
+        },
         {
           "type": "HorizontalLayout",
           "elements": [
-            { "type": "Control", "scope": "#/properties/mixSize" },
-            { "type": "Control", "scope": "#/properties/artistSpacing" }
+            {
+              "type": "Control",
+              "scope": "#/properties/mixSize"
+            },
+            {
+              "type": "Control",
+              "scope": "#/properties/artistSpacing"
+            }
           ]
         },
         {
           "type": "HorizontalLayout",
           "elements": [
-            { "type": "Control", "scope": "#/properties/familiarPercent" },
-            { "type": "Control", "scope": "#/properties/skipRecentDays" }
+            {
+              "type": "Control",
+              "scope": "#/properties/familiarPercent"
+            },
+            {
+              "type": "Control",
+              "scope": "#/properties/skipRecentDays"
+            }
           ]
         },
-        { "type": "Control", "scope": "#/properties/publicPlaylists" }
+        {
+          "type": "Control",
+          "scope": "#/properties/publicPlaylists"
+        }
       ]
     }
   }
