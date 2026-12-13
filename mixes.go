@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+
+	"github.com/navidrome/navidrome/plugins/pdk/go/pdk"
 	"sort"
 	"time"
 )
@@ -77,8 +79,9 @@ func buildJob(j mixJob, cfg settings, now time.Time) ([]builtMix, error) {
 		}
 		local, err := localTopArtists(cfg.User, 90, now.Unix())
 		if err != nil {
-			return nil, err
+			logf("Daily Mixes: could not read Navidrome play history, using Last.fm only: %v", err)
 		}
+		logf("Daily Mixes: %d artists from Navidrome plays in the last 90 days", len(local))
 		return buildDailyMixes(lastfm{apiKey: cfg.LastfmAPIKey, user: cfg.LastfmUser}, matchExternal(cfg.User), local,
 			dailyMixParams{Count: cfg.DailyMixCount, Size: cfg.Size, Spacing: cfg.Spacing, FamiliarShare: 0.5,
 				Prefix: cfg.Prefix, BuildDaily: cfg.BuildDaily, BuildDiscover: cfg.BuildDiscover}, now)
@@ -100,11 +103,16 @@ func buildMix(j mixJob, cfg settings, now time.Time) ([]song, error) {
 		if err != nil {
 			return nil, err
 		}
-		top := topByCount(countPlays(plays), 2, cfg.Size*2)
+		counts := countPlays(plays)
+		top := topByCount(counts, 2, cfg.Size*2)
+		if len(top) < cfg.Size {
+			top = topByCount(counts, 1, cfg.Size*2) // sparse history: count single plays too
+		}
 		songs, err := songsByID(cfg.User, top)
 		if err != nil {
 			return nil, err
 		}
+		logf("On Repeat: %d plays of %d tracks in the last 30 days, %d tracks found in the library", len(plays), len(counts), len(songs))
 		return firstN(spaceArtists(capPerArtist(songs, 5), 3), cfg.Size), nil
 
 	case kindForgotten:
@@ -118,6 +126,7 @@ func buildMix(j mixJob, cfg settings, now time.Time) ([]song, error) {
 				cands = append(cands, s)
 			}
 		}
+		logf("Forgotten Favourites: %d tracks in the library, %d liked but not played for 180+ days", len(all), len(cands))
 		scores := make(map[string]float64, len(cands))
 		for _, s := range cands {
 			scores[s.ID] = favouriteScore(s, r)
@@ -139,6 +148,7 @@ func buildMix(j mixJob, cfg settings, now time.Time) ([]song, error) {
 		if err != nil {
 			return nil, err
 		}
+		logf("Time Capsule: %d plays around this date in earlier years, %d tracks found in the library", len(plays), len(songs))
 		return firstN(spaceArtists(firstN(capPerArtist(songs, 3), cfg.Size), cfg.Spacing), cfg.Size), nil
 
 	case kindMood:
@@ -146,6 +156,7 @@ func buildMix(j mixJob, cfg settings, now time.Time) ([]song, error) {
 		if err != nil {
 			return nil, err
 		}
+		logf("Mood %s: %d tracks tagged mood:%s", j.Mood, len(pool), j.Mood)
 		mix := buildMoodMix(dedupe(pool), cfg.Size*3, cfg.FamiliarShare, cfg.SkipRecentDays, nowUnix, r)
 		return firstN(spaceArtists(firstN(capPerArtist(mix, 4), cfg.Size), cfg.Spacing), cfg.Size), nil
 	}
@@ -157,4 +168,8 @@ func firstN(s []song, n int) []song {
 		return s[:n]
 	}
 	return s
+}
+
+func logf(format string, args ...any) {
+	pdk.Log(pdk.LogInfo, "AI Daily Mixes: "+fmt.Sprintf(format, args...))
 }

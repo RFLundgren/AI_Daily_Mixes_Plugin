@@ -149,7 +149,7 @@ func runJob(job mixJob, cfg settings, now time.Time) (string, error) {
 		// Too few tracks (e.g. no play history yet): leave the old playlist
 		// as it is rather than replace it with an empty or near-empty one.
 		if len(m.Songs) < minTracks(cfg.Size) {
-			results = append(results, fmt.Sprintf("skipped %q, only %d tracks found", m.Name, len(m.Songs)))
+			results = append(results, fmt.Sprintf("skipped %q, only %d tracks found (needs %d)", m.Name, len(m.Songs), minTracks(cfg.Size)))
 			continue
 		}
 		comment := fmt.Sprintf("%s Built by AI Daily Mixes on %s.", m.Description, now.Format("2 Jan 2006"))
