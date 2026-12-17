@@ -31,6 +31,7 @@ const (
 type settings struct {
 	User             string
 	Prefix           string
+	Group            string
 	Size             int
 	Spacing          int
 	SkipRecentDays   int

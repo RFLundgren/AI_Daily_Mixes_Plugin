@@ -45,9 +45,15 @@ but since December 2026 Last.fm refuses API reads (error 33) unless the key's ac
 
 Library user (owner of the mixes), ListenBrainz username (optional), similar-artist source
 (Deezer or Last.fm), Last.fm username and API key (optional, need Last.fm Pro), number of Daily Mixes, refresh schedule (default 05:00 daily, after the tagging scan),
-which mixes to build, which moods, playlist name prefix, tracks per mix, artist spacing, familiar
+which mixes to build, which moods, playlist name prefix, the playlist group, tracks per mix, artist spacing, familiar
 share, skip-recently-played days, and whether the mixes are public. The **Rebuild Mixes Now** action
 rebuilds everything straight away.
+
+**Playlist groups.** On a Navidrome that has playlist groups (the experimental fork), new mix playlists are filed
+in the group named in **Playlist Group** (default `Daily Mixes`; type `none` for no group). It only applies when a playlist
+is first created. Each refresh finds the existing mix by name wherever you have moved it and replaces its songs in
+place, and it never sends a group for an existing playlist, so a playlist you moved stays where you put it. Other
+servers ignore the setting.
 
 ## Install
 
