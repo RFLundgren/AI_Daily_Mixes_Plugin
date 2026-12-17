@@ -34,6 +34,7 @@ const (
 	defaultCron           = "0 5 * * *"
 	defaultUser           = "admin"
 	defaultPrefix         = "Mix · "
+	defaultGroup          = "Daily Mixes"
 	defaultSize           = 50
 	defaultSpacing        = 8
 	defaultSkipRecentDays = 2
@@ -146,7 +147,7 @@ func runJob(job mixJob, cfg settings, now time.Time) (string, error) {
 			continue
 		}
 		comment := fmt.Sprintf("%s Built by AI Daily Mixes on %s.", m.Description, now.Format("2 Jan 2006"))
-		if err := savePlaylist(cfg.User, m.Name, comment, ids(m.Songs), cfg.Public); err != nil {
+		if err := savePlaylist(cfg.User, m.Name, comment, ids(m.Songs), cfg.Public, cfg.Group); err != nil {
 			return "", fmt.Errorf("saving %q: %w", m.Name, err)
 		}
 		results = append(results, fmt.Sprintf("saved %q with %d tracks", m.Name, len(m.Songs)))
@@ -165,6 +166,7 @@ func loadSettings() settings {
 	return settings{
 		User:             configString("libraryUser", defaultUser),
 		Prefix:           configString("namePrefix", defaultPrefix),
+		Group:            configString("playlistGroup", defaultGroup),
 		Size:             int(configInt("mixSize", defaultSize)),
 		Spacing:          int(configInt("artistSpacing", defaultSpacing)),
 		SkipRecentDays:   int(configInt("skipRecentDays", defaultSkipRecentDays)),

@@ -170,7 +170,13 @@ func songsByID(user string, trackIDs []string) ([]song, error) {
 // savePlaylist creates the named playlist for the user, or replaces the
 // songs of the one that already exists, so its ID (and any pin or download
 // in a client like Cirque) stays the same between refreshes.
-func savePlaylist(user, name, comment string, trackIDs []string, public bool) error {
+//
+// group is the playlist group a NEW playlist is filed in (a Navidrome
+// experimental feature; other servers ignore the parameter). An existing
+// playlist is found by name wherever the user has moved it, and is never sent
+// a group, so a move the user made is not undone on the next refresh.
+// An empty group or "none" files the new playlist in no group.
+func savePlaylist(user, name, comment string, trackIDs []string, public bool, group string) error {
 	env, err := subsonic("getPlaylists", url.Values{"u": {user}})
 	if err != nil {
 		return err
@@ -188,6 +194,9 @@ func savePlaylist(user, name, comment string, trackIDs []string, public bool) er
 		params.Set("playlistId", existing)
 	} else {
 		params.Set("name", name)
+		if group = strings.TrimSpace(group); group != "" && !strings.EqualFold(group, "none") {
+			params.Set("group", group)
+		}
 	}
 	env, err = subsonic("createPlaylist", params)
 	if err != nil {
