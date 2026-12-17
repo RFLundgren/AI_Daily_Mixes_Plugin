@@ -1,7 +1,7 @@
 {
   "name": "AI Daily Mixes",
   "author": "RFLundgren",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Builds personalised mixes (Daily Mixes, Discover, On Repeat, Forgotten Favourites, Time Capsule and mood mixes) from your listening history, similar artists from Deezer and AI mood tags, and saves them as playlists that refresh on a schedule, so they show in Navidrome and in any Subsonic app",
   "website": "https://github.com/RFLundgren/AI_Daily_Mixes_Plugin",
   "actions": [
@@ -131,6 +131,12 @@
           "description": "Put in front of every mix name, so the mixes sort together in every app. Changing it creates new playlists; delete the old ones by hand.",
           "default": "Mix · "
         },
+        "playlistGroup": {
+          "type": "string",
+          "title": "Playlist Group",
+          "description": "The group new mix playlists are filed in (needs a Navidrome with playlist groups; other servers ignore it). Only applies when a playlist is first created: mixes that already exist are never moved, so you can file them wherever you like. Type none to leave new mixes ungrouped (a blank box restores the default).",
+          "default": "Daily Mixes"
+        },
         "mixSize": {
           "type": "integer",
           "title": "Tracks Per Mix",
@@ -215,6 +221,10 @@
         {
           "type": "Control",
           "scope": "#/properties/namePrefix"
+        },
+        {
+          "type": "Control",
+          "scope": "#/properties/playlistGroup"
         },
         {
           "type": "HorizontalLayout",

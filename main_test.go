@@ -53,7 +53,7 @@ func TestSavePlaylistReplacesExistingInPlace(t *testing.T) {
 		`{"subsonic-response":{"status":"ok","playlist":{"id":"p1"}}}`, nil)
 	host.SubsonicAPIMock.On("Call", mock.MatchedBy(onEndpoint("updatePlaylist"))).Return(ok, nil)
 
-	require.NoError(t, savePlaylist("richard", "Mix · Chill", "c", []string{"t1", "t2"}, false))
+	require.NoError(t, savePlaylist("richard", "Mix · Chill", "c", []string{"t1", "t2"}, false, "Daily Mixes"))
 
 	var create, update url.Values
 	for _, c := range host.SubsonicAPIMock.Calls {
@@ -70,6 +70,9 @@ func TestSavePlaylistReplacesExistingInPlace(t *testing.T) {
 	require.Equal(t, []string{"t1", "t2"}, create["songId"])
 	require.Equal(t, "p1", update.Get("playlistId"))
 	require.Equal(t, "false", update.Get("public"))
+	// the playlist already exists, so wherever the user filed it must be left alone
+	require.False(t, create.Has("group"))
+	require.False(t, update.Has("group"))
 }
 
 func TestSavePlaylistCreatesNew(t *testing.T) {
@@ -79,10 +82,33 @@ func TestSavePlaylistCreatesNew(t *testing.T) {
 		`{"subsonic-response":{"status":"ok","playlist":{"id":"new"}}}`, nil)
 	host.SubsonicAPIMock.On("Call", mock.MatchedBy(onEndpoint("updatePlaylist"))).Return(ok, nil)
 
-	require.NoError(t, savePlaylist("richard", "Mix · On Repeat", "c", []string{"t1"}, true))
+	require.NoError(t, savePlaylist("richard", "Mix · On Repeat", "c", []string{"t1"}, true, "Daily Mixes"))
 	create := query(host.SubsonicAPIMock.Calls[1].Arguments.String(0))
 	require.Equal(t, "Mix · On Repeat", create.Get("name"))
 	require.Empty(t, create.Get("playlistId"))
+	require.Equal(t, "Daily Mixes", create.Get("group"))
+}
+
+func TestSavePlaylistNoneSendsNoGroup(t *testing.T) {
+	resetMocks()
+	host.SubsonicAPIMock.On("Call", mock.MatchedBy(onEndpoint("getPlaylists"))).Return(ok, nil)
+	host.SubsonicAPIMock.On("Call", mock.MatchedBy(onEndpoint("createPlaylist"))).Return(
+		`{"subsonic-response":{"status":"ok","playlist":{"id":"new"}}}`, nil)
+	host.SubsonicAPIMock.On("Call", mock.MatchedBy(onEndpoint("updatePlaylist"))).Return(ok, nil)
+
+	require.NoError(t, savePlaylist("richard", "Mix · On Repeat", "c", []string{"t1"}, true, "None"))
+	require.False(t, query(host.SubsonicAPIMock.Calls[1].Arguments.String(0)).Has("group"))
+}
+
+func TestSavePlaylistWithoutGroupSendsNone(t *testing.T) {
+	resetMocks()
+	host.SubsonicAPIMock.On("Call", mock.MatchedBy(onEndpoint("getPlaylists"))).Return(ok, nil)
+	host.SubsonicAPIMock.On("Call", mock.MatchedBy(onEndpoint("createPlaylist"))).Return(
+		`{"subsonic-response":{"status":"ok","playlist":{"id":"new"}}}`, nil)
+	host.SubsonicAPIMock.On("Call", mock.MatchedBy(onEndpoint("updatePlaylist"))).Return(ok, nil)
+
+	require.NoError(t, savePlaylist("richard", "Mix · On Repeat", "c", []string{"t1"}, true, "  "))
+	require.False(t, query(host.SubsonicAPIMock.Calls[1].Arguments.String(0)).Has("group"))
 }
 
 func TestOnRepeatFromScrobbles(t *testing.T) {
